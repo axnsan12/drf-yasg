@@ -1,6 +1,7 @@
 import json
 import sys
 import typing
+from functools import partialmethod
 
 import pytest
 from django.contrib.auth.models import User
@@ -17,7 +18,7 @@ from drf_yasg import codecs, openapi
 from drf_yasg.codecs import yaml_load
 from drf_yasg.errors import SwaggerGenerationError
 from drf_yasg.generators import OpenAPISchemaGenerator
-from drf_yasg.utils import swagger_auto_schema
+from drf_yasg.utils import swagger_auto_schema, swagger_serializer_method
 
 
 def test_schema_is_valid(swagger, codec_yaml):
@@ -415,6 +416,39 @@ def test_many_field_defaults(caplog):
     for name in ("users", "reviewers", "members", "children"):
         assert "default" not in properties[name]["items"]
     assert "'default' on schema" not in caplog.text
+
+
+def test_swagger_serializer_method_on_partialmethod():
+    class SummarySerializer(serializers.Serializer):
+        count = serializers.SerializerMethodField()
+        name = serializers.SerializerMethodField()
+
+        def get_value(self, obj, key):
+            """Read a summary value."""
+            return obj[key]
+
+        get_count = swagger_serializer_method(serializers.IntegerField)(
+            partialmethod(get_value, key="count")
+        )
+        get_name = swagger_serializer_method(
+            serializers.CharField(help_text="Display name")
+        )(partialmethod(get_value, key="name"))
+
+    @swagger_auto_schema(method="get", responses={200: SummarySerializer})
+    @api_view()
+    def summary(request):
+        return Response({})
+
+    generator = OpenAPISchemaGenerator(
+        info=openapi.Info(title="Test partial methods", default_version="v1"),
+        patterns=[path("summary/", summary)],
+    )
+    swagger = generator.get_schema(public=True)
+    properties = swagger["definitions"]["Summary"]["properties"]
+    assert properties["count"]["type"] == openapi.TYPE_INTEGER
+    assert properties["count"]["description"] == "Read a summary value."
+    assert properties["name"]["type"] == openapi.TYPE_STRING
+    assert properties["name"]["description"] == "Display name"
 
 
 @pytest.mark.parametrize(

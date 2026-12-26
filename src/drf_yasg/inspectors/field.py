@@ -8,6 +8,7 @@ import uuid
 import warnings
 from contextlib import suppress
 from decimal import Decimal
+from functools import partial, partialmethod
 from importlib import metadata
 from types import NoneType, UnionType
 
@@ -678,6 +679,15 @@ class SerializerMethodFieldInspector(FieldInspector):
 
         # attribute added by the swagger_serializer_method decorator
         serializer = getattr(method, "_swagger_serializer", None)
+        if isinstance(method, partial) and serializer is None:
+            # Binding a partialmethod creates a new partial without the
+            # decorator's attributes. Each descriptor can have its own hint.
+            descriptor = inspect.getattr_static(field.parent, field.method_name, None)
+            if isinstance(descriptor, partialmethod) and hasattr(
+                descriptor, "_swagger_serializer"
+            ):
+                serializer = descriptor._swagger_serializer
+                method = descriptor.func
 
         if serializer:
             # in order of preference for description, use:
@@ -701,7 +711,7 @@ class SerializerMethodFieldInspector(FieldInspector):
                     "read_only": True,
                 }
 
-                serializer = method._swagger_serializer(**serializer_kwargs)
+                serializer = serializer(**serializer_kwargs)
             else:
                 serializer.help_text = description
                 serializer.label = label
