@@ -418,6 +418,19 @@ def test_many_field_defaults(caplog):
     assert "'default' on schema" not in caplog.text
 
 
+def _partialmethod_schema(serializer_class):
+    @swagger_auto_schema(method="get", responses={200: serializer_class})
+    @api_view()
+    def summary(request):
+        return Response({})
+
+    generator = OpenAPISchemaGenerator(
+        info=openapi.Info(title="Test partial methods", default_version="v1"),
+        patterns=[path("summary/", summary)],
+    )
+    return generator.get_schema(public=True)
+
+
 def test_swagger_serializer_method_on_partialmethod():
     class SummarySerializer(serializers.Serializer):
         count = serializers.SerializerMethodField()
@@ -434,21 +447,31 @@ def test_swagger_serializer_method_on_partialmethod():
             serializers.CharField(help_text="Display name")
         )(partialmethod(get_value, key="name"))
 
-    @swagger_auto_schema(method="get", responses={200: SummarySerializer})
-    @api_view()
-    def summary(request):
-        return Response({})
-
-    generator = OpenAPISchemaGenerator(
-        info=openapi.Info(title="Test partial methods", default_version="v1"),
-        patterns=[path("summary/", summary)],
-    )
-    swagger = generator.get_schema(public=True)
+    swagger = _partialmethod_schema(SummarySerializer)
     properties = swagger["definitions"]["Summary"]["properties"]
     assert properties["count"]["type"] == openapi.TYPE_INTEGER
     assert properties["count"]["description"] == "Read a summary value."
     assert properties["name"]["type"] == openapi.TYPE_STRING
     assert properties["name"]["description"] == "Display name"
+
+
+def test_swagger_serializer_method_on_inherited_partialmethod():
+    class BaseSerializer(serializers.Serializer):
+        count = serializers.SerializerMethodField()
+
+        def get_value(self, obj, key):
+            return obj[key]
+
+        get_count = swagger_serializer_method(serializers.IntegerField)(
+            partialmethod(get_value, key="count")
+        )
+
+    class ChildSerializer(BaseSerializer):
+        pass
+
+    swagger = _partialmethod_schema(ChildSerializer)
+    properties = swagger["definitions"]["Child"]["properties"]
+    assert properties["count"]["type"] == openapi.TYPE_INTEGER
 
 
 @pytest.mark.parametrize(
