@@ -93,6 +93,23 @@ Where you can use the :func:`@swagger_auto_schema <.swagger_auto_schema>` decora
          def post(self, request):
             ...
 
+  For a ``ListAPIView``, the schema for the list endpoint comes from the
+  ``get`` handler. Put operation overrides such as ``tags`` on that handler.
+  Decorating ``get_queryset`` has no effect on the operation. If you inherit
+  ``get`` unchanged, use Django's ``method_decorator``:
+
+   .. code-block:: python
+
+      from django.utils.decorators import method_decorator
+      from rest_framework.generics import ListAPIView
+
+      from drf_yasg.utils import swagger_auto_schema
+
+      @method_decorator(name='get', decorator=swagger_auto_schema(tags=['Users']))
+      class UserList(ListAPIView):
+         serializer_class = UserSerializer
+         queryset = User.objects.all()
+
 * for ``ViewSet``, ``GenericViewSet``, ``ModelViewSet``, because each viewset corresponds to multiple **paths**, you have
   to decorate the *action methods*, i.e. ``list``, ``create``, ``retrieve``, etc. |br|
   Additionally, ``@action``\ s defined on the viewset, like function based api views, can respond to multiple HTTP
